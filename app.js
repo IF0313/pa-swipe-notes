@@ -5,7 +5,15 @@
   const STORAGE_KEYS = {
     state: "pa_swipe_reading_state_v1",
     theme: "pa_swipe_theme_v1",
+    fontSize: "pa_swipe_font_size_v1",
     passcode: "pa_swipe_passcode_v1",
+  };
+
+  const FONT_SIZE_ORDER = ["standard", "large", "xlarge"];
+  const FONT_SIZE_META = {
+    standard: { label: "标准", short: "字", toast: "字号已切换：标准" },
+    large: { label: "偏大", short: "字+", toast: "字号已切换：偏大" },
+    xlarge: { label: "超大", short: "字++", toast: "字号已切换：超大" },
   };
 
   const DEFAULT_HERO_LABELS = {
@@ -315,16 +323,62 @@
     }
   }
 
-  /* ---------- Theme ---------- */
+  /* ---------- Theme & Font Size ---------- */
   function applyTheme(theme) {
     const t = theme === "light" ? "light" : "dark";
     document.documentElement.setAttribute("data-theme", t);
-    localStorage.setItem(STORAGE_KEYS.theme, t);
-    $("btnThemeToggle").textContent = t === "dark" ? "☀️" : "🌙";
+    try {
+      localStorage.setItem(STORAGE_KEYS.theme, t);
+    } catch (_) {}
+    const btn = $("btnThemeToggle");
+    if (btn) {
+      btn.textContent = t === "dark" ? "☀️" : "🌙";
+      btn.setAttribute("aria-label", t === "dark" ? "切换为护眼浅色主题" : "切换为深色夜间主题");
+    }
+    document.querySelectorAll("[data-theme-choice]").forEach((el) => {
+      const match = el.getAttribute("data-theme-choice") === t;
+      el.classList.toggle("active", match);
+      el.setAttribute("aria-checked", match ? "true" : "false");
+    });
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute("content", t === "dark" ? "#0e1118" : "#f3efe6");
+      metaTheme.setAttribute("content", t === "dark" ? "#0b0e14" : "#efeae0");
     }
+  }
+
+  function applyFontSize(size, showFeedback = false) {
+    const valid = FONT_SIZE_ORDER.includes(size) ? size : "standard";
+    const meta = FONT_SIZE_META[valid];
+    document.documentElement.setAttribute("data-font-size", valid);
+    try {
+      localStorage.setItem(STORAGE_KEYS.fontSize, valid);
+    } catch (_) {}
+
+    ["btnFontToggle", "sheetFontBtn"].forEach((id) => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.textContent = meta.short;
+      btn.classList.toggle("is-enlarged", valid !== "standard");
+      btn.setAttribute("aria-label", `切换字号：当前${meta.label}`);
+      btn.setAttribute("title", `切换字号（当前：${meta.label}，点击循环切换）`);
+    });
+
+    document.querySelectorAll(".seg-btn[data-font-size]").forEach((el) => {
+      const match = el.getAttribute("data-font-size") === valid;
+      el.classList.toggle("active", match);
+      el.setAttribute("aria-checked", match ? "true" : "false");
+    });
+
+    if (showFeedback) {
+      showToast(meta.toast);
+    }
+  }
+
+  function cycleFontSize() {
+    const cur = document.documentElement.getAttribute("data-font-size") || "standard";
+    const idx = FONT_SIZE_ORDER.indexOf(cur);
+    const next = FONT_SIZE_ORDER[(idx + 1) % FONT_SIZE_ORDER.length];
+    applyFontSize(next, true);
   }
 
   /* ---------- Local & Optional LAN Reading State ---------- */
@@ -838,21 +892,26 @@
 
         return `
           <article class="paper-slide" data-index="${idx}" data-paper-id="${escapeHtml(p.paper_id)}">
-            <div class="paper-card">
+            <div class="paper-card" data-type="${escapeHtml(p.paper_type || "quantitative")}">
               <div class="card-scroll-body">
                 <div class="card-meta-row">
                   <span class="type-pill ${typeClass}">${escapeHtml(p.paper_type_label || "论文")}</span>
-                  ${p.evidence_basis ? `<span class="meta-pill evidence-pill">${escapeHtml(p.evidence_basis)}</span>` : ""}
                   ${summaryBadge ? `<span class="meta-pill summary-pill">${escapeHtml(summaryBadge)}</span>` : ""}
                   ${p.is_demo ? `<span class="meta-pill demo-pill">演示样例</span>` : ""}
                   ${p.folder_tag ? `<span class="meta-pill">📁 ${escapeHtml(p.folder_tag)}</span>` : ""}
-                  <span class="meta-pill">${escapeHtml(p.year || "未知")} · ${escapeHtml(p.journal || "未知来源")}</span>
                   ${isRead ? `<span class="meta-pill read-pill">✓ 已刷</span>` : ""}
                   ${hasNote ? `<span class="meta-pill">📝 有笔记</span>` : ""}
                 </div>
 
                 <h2 class="card-title">${escapeHtml(p.short_title || p.title)}</h2>
-                <p class="card-authors">${escapeHtml(authorsStr)} · 约 ${Number(p.reading_minutes || 3)} 分钟 · ${subfields.map(escapeHtml).join(" / ")}</p>
+                <div class="card-byline">
+                  <p class="card-authors">${escapeHtml(authorsStr)} · ${escapeHtml(p.journal || "未知来源")} (${escapeHtml(p.year || "未知")}) · 约 ${Number(p.reading_minutes || 3)} 分钟</p>
+                  ${
+                    p.evidence_basis || subfields.length
+                      ? `<p class="card-submeta">${p.evidence_basis ? `<span class="card-evidence-tag">${escapeHtml(p.evidence_basis)}</span>` : ""}${p.evidence_basis && subfields.length ? " · " : ""}${subfields.map(escapeHtml).join(" / ")}</p>`
+                      : ""
+                  }
+                </div>
 
                 <div class="hook-box">
                   <div class="hook-label">💡 几句话看懂这篇在搞什么</div>
@@ -894,18 +953,18 @@
 
               <div class="card-dock">
                 <button class="btn-deep-dive" data-action="open" data-id="${escapeHtml(p.paper_id)}">
-                  📖 展开深度拆解（大白话导读）
+                  📖 展开深度拆解<span class="deep-dive-sub">（大白话导读）</span>
                 </button>
-                <button class="dock-btn ${isStar ? "is-starred" : ""}" data-action="star" data-id="${escapeHtml(p.paper_id)}" title="收藏 (S)">
+                <button class="dock-btn ${isStar ? "is-starred" : ""}" data-action="star" data-id="${escapeHtml(p.paper_id)}" title="收藏 (S)" aria-label="${isStar ? "取消收藏" : "收藏"}">
                   ${isStar ? "★" : "☆"}
                 </button>
-                <button class="dock-btn ${isRead ? "is-read" : ""}" data-action="read" data-id="${escapeHtml(p.paper_id)}" title="标记已读 (D)">
+                <button class="dock-btn ${isRead ? "is-read" : ""}" data-action="read" data-id="${escapeHtml(p.paper_id)}" title="标记已读 (D)" aria-label="${isRead ? "恢复为未读" : "标记已读"}">
                   ✓
                 </button>
                 ${
                   idx < total - 1
-                    ? `<button class="dock-btn" data-action="next" data-index="${idx + 1}" title="下一篇 (↓)">↓</button>`
-                    : `<button class="dock-btn" data-action="top" title="回到第一篇">↺</button>`
+                    ? `<button class="dock-btn" data-action="next" data-index="${idx + 1}" title="下一篇 (↓)" aria-label="下一篇">↓</button>`
+                    : `<button class="dock-btn" data-action="top" title="回到第一篇" aria-label="回到第一篇">↺</button>`
                 }
               </div>
             </div>
@@ -933,7 +992,7 @@
             const typeClass = `type-${escapeHtml(p.paper_type || "quantitative")}`;
             const summaryBadge = buildContentSummaryBadge(p);
             return `
-              <div class="list-item" data-list-index="${idx}" data-id="${escapeHtml(p.paper_id)}">
+              <div class="list-item ${isStar ? "is-starred" : ""} ${isRead ? "is-read" : ""}" data-list-index="${idx}" data-id="${escapeHtml(p.paper_id)}">
                 <div class="card-meta-row">
                   <span class="type-pill ${typeClass}">${escapeHtml(p.paper_type_label || "论文")}</span>
                   ${p.evidence_basis ? `<span class="meta-pill evidence-pill">${escapeHtml(p.evidence_basis)}</span>` : ""}
@@ -1207,7 +1266,12 @@
     const typePill = $("sheetTypePill");
     typePill.className = `type-pill type-${escapeHtml(ptype)}`;
     typePill.textContent = p.paper_type_label || "论文";
-    $("sheetTitle").textContent = p.title || p.short_title;
+    const compactHeaderTitle = p.short_title || p.title || "";
+    const fullArticleTitle = p.title || p.short_title || "";
+    const showFullTitleInBody = Boolean(
+      fullArticleTitle && (fullArticleTitle.trim() !== compactHeaderTitle.trim() || fullArticleTitle.length > 26)
+    );
+    $("sheetTitle").textContent = compactHeaderTitle;
     syncSheetHeaderButtons();
 
     // Dynamic Jump Nav (Mobile Top Pills + PC Sticky Left Nav)
@@ -1255,12 +1319,15 @@
     }
 
     $("sheetBody").innerHTML = `
-      <div class="meta-footer">
-        <strong>作者：</strong>${escapeHtml((p.authors || []).join("、"))} &nbsp;|&nbsp;
-        <strong>出处：</strong>${escapeHtml(p.journal || "未知来源")} (${escapeHtml(p.year || "未知")})
-        ${p.evidence_basis ? ` &nbsp;|&nbsp; <strong>证据底座：</strong>${escapeHtml(p.evidence_basis)}` : ""}<br/>
-        <strong>子领域：</strong>${escapeHtml((p.subfields || []).join("、"))} &nbsp;|&nbsp;
-        <strong>方法/分析标签：</strong>${escapeHtml((p.method_tags || []).join("、") || "无")}
+      <div class="dd-article-head">
+        ${showFullTitleInBody ? `<h2 class="dd-full-title">${escapeHtml(fullArticleTitle)}</h2>` : ""}
+        <div class="dd-meta-card">
+          <div class="dd-meta-line"><span class="dd-meta-k">作者</span><span class="dd-meta-v">${escapeHtml((p.authors || []).join("、") || "未知")}</span></div>
+          <div class="dd-meta-line"><span class="dd-meta-k">出处</span><span class="dd-meta-v">${escapeHtml(p.journal || "未知来源")} (${escapeHtml(p.year || "未知")})</span></div>
+          ${p.evidence_basis ? `<div class="dd-meta-line"><span class="dd-meta-k">证据</span><span class="dd-meta-v">${escapeHtml(p.evidence_basis)}</span></div>` : ""}
+          ${(p.subfields || []).length ? `<div class="dd-meta-line"><span class="dd-meta-k">领域</span><span class="dd-meta-v">${escapeHtml((p.subfields || []).join(" · "))}</span></div>` : ""}
+          ${(p.method_tags || []).length ? `<div class="dd-meta-line"><span class="dd-meta-k">标签</span><span class="dd-meta-v">${escapeHtml((p.method_tags || []).join(" · "))}</span></div>` : ""}
+        </div>
       </div>
 
       ${
@@ -1632,9 +1699,13 @@
     if (!App.openPaperId) return;
     const isStar = Boolean(App.readingState.starred[App.openPaperId]);
     const isRead = Boolean(App.readingState.read[App.openPaperId]);
-    $("sheetStarBtn").textContent = isStar ? "★" : "☆";
-    $("sheetStarBtn").style.color = isStar ? "var(--accent-gold)" : "";
-    $("sheetReadBtn").style.color = isRead ? "var(--type-quant)" : "";
+    const starBtn = $("sheetStarBtn");
+    const readBtn = $("sheetReadBtn");
+    starBtn.textContent = isStar ? "★" : "☆";
+    starBtn.classList.toggle("is-starred", isStar);
+    starBtn.setAttribute("aria-label", isStar ? "取消收藏" : "收藏");
+    readBtn.classList.toggle("is-read", isRead);
+    readBtn.setAttribute("aria-label", isRead ? "恢复为未读" : "标记已读");
   }
 
   function toggleStar(paperId) {
@@ -1748,7 +1819,7 @@
     const starCount = Object.keys(App.readingState.starred).length;
     const v2Count = App.allPapers.filter((p) => Number(p.card_schema_version || 1) >= 2).length;
     $("libraryInfoText").innerHTML = `
-      <strong>论文总数：</strong>${App.allPapers.length} 篇${App.isDemoOnly ? "（当前为演示样例）" : `（v2 深度卡 ${v2Count} 篇）`}<br/>
+      <strong>论文池累计：</strong>${App.allPapers.length} 篇${App.isDemoOnly ? "（当前为演示样例）" : `（v2 深度卡 ${v2Count} 篇 · 新论文自动累加排在最前，旧卡片永久保留）`}<br/>
       <strong>阅读进度：</strong>已刷 ${readCount} 篇 · 收藏 ${starCount} 篇<br/>
       <strong>最后更新：</strong>${escapeHtml(App.updatedAt || "刚刚")}<br/>
       <strong>运行模式：</strong>${App.isLocalServer ? "电脑本地/局域网实时模式（支持 PDF 页码直跳）" : "云端静态私人网页模式"}
@@ -1772,10 +1843,26 @@
       }
     });
 
-    // Theme toggle
+    // Theme & font size controls
     $("btnThemeToggle").addEventListener("click", () => {
       const cur = document.documentElement.getAttribute("data-theme");
       applyTheme(cur === "dark" ? "light" : "dark");
+    });
+    if ($("btnFontToggle")) {
+      $("btnFontToggle").addEventListener("click", cycleFontSize);
+    }
+    if ($("sheetFontBtn")) {
+      $("sheetFontBtn").addEventListener("click", cycleFontSize);
+    }
+    document.querySelectorAll(".seg-btn[data-font-size]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        applyFontSize(btn.getAttribute("data-font-size"), true);
+      });
+    });
+    document.querySelectorAll(".seg-btn[data-theme-choice]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        applyTheme(btn.getAttribute("data-theme-choice"));
+      });
     });
 
     // View toggle
@@ -2097,11 +2184,19 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    applyTheme(localStorage.getItem(STORAGE_KEYS.theme) || "dark");
+    let savedTheme = "dark";
+    let savedFontSize = "standard";
+    let savedPasscode = "";
+    try {
+      savedTheme = localStorage.getItem(STORAGE_KEYS.theme) || "dark";
+      savedFontSize = localStorage.getItem(STORAGE_KEYS.fontSize) || "standard";
+      savedPasscode = localStorage.getItem(STORAGE_KEYS.passcode) || "";
+    } catch (_) {}
+    applyTheme(savedTheme);
+    applyFontSize(savedFontSize, false);
     loadLocalReadingState();
     bindEvents();
     registerServiceWorker();
-    const savedPasscode = localStorage.getItem(STORAGE_KEYS.passcode) || "";
     bootLoad(savedPasscode, { isAutoBoot: Boolean(savedPasscode) });
   });
 })();

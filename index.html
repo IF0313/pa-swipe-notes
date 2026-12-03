@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="dark" data-font-size="standard">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f1219" />
+  <meta name="theme-color" content="#0b0e14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>公管论文随手刷</title>
@@ -46,14 +46,13 @@
           <span id="counterPill" class="counter-pill">0 / 0</span>
         </div>
         <div class="top-actions">
-          <button id="btnSearchToggle" class="icon-btn" title="搜索论文" aria-label="搜索">🔍</button>
-          <button id="btnFilterToggle" class="icon-btn" title="筛选" aria-label="筛选">
-            <span>筛选</span>
-            <span id="filterBadge" class="badge hidden">0</span>
+          <button id="btnSearchToggle" class="icon-btn icon-square" title="搜索论文" aria-label="搜索论文">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           </button>
+          <button id="btnFontToggle" class="icon-btn font-cycle-btn" title="切换字号（标准 / 偏大 / 超大）" aria-label="切换字号：当前标准">字</button>
+          <button id="btnThemeToggle" class="icon-btn icon-square" title="切换深浅护眼主题" aria-label="切换主题">☀️</button>
           <button id="btnViewToggle" class="icon-btn" title="切换刷卡/列表视图" aria-label="切换视图">列表</button>
-          <button id="btnThemeToggle" class="icon-btn" title="切换深浅护眼主题" aria-label="切换主题">☀️</button>
-          <button id="btnMoreToggle" class="icon-btn" title="更多操作" aria-label="更多">⋯</button>
+          <button id="btnMoreToggle" class="icon-btn icon-square" title="阅读设置与更多" aria-label="更多">⋯</button>
         </div>
       </div>
 
@@ -68,15 +67,23 @@
         <button id="btnSearchClear" class="text-btn">清空</button>
       </div>
 
-      <!-- Quick Status Filter Strip -->
-      <div class="quick-strip" role="tablist" aria-label="快速筛选">
-        <button class="chip active" data-status="all">全部</button>
-        <button class="chip" data-status="unread">未读</button>
-        <button class="chip" data-status="starred">⭐ 收藏</button>
-        <button class="chip" data-type="quantitative">量化实证</button>
-        <button class="chip" data-type="qualitative_case">质性案例</button>
-        <button class="chip" data-type="qca_mixed">QCA/混合</button>
-        <button class="chip" data-type="theory_review">理论综述</button>
+      <!-- Quick Status Filter Strip + Pinned Advanced Filter Button -->
+      <div class="quick-strip-bar">
+        <div class="quick-strip" role="tablist" aria-label="快速筛选">
+          <button class="chip active" data-status="all">全部</button>
+          <button class="chip" data-status="unread">未读</button>
+          <button class="chip" data-status="starred">⭐ 收藏</button>
+          <button class="chip" data-type="quantitative">量化实证</button>
+          <button class="chip" data-type="qualitative_case">质性案例</button>
+          <button class="chip" data-type="qca_mixed">QCA/混合</button>
+          <button class="chip" data-type="theory_review">理论综述</button>
+        </div>
+        <div class="quick-strip-pin">
+          <button id="btnFilterToggle" class="icon-btn quick-filter-btn" title="高级筛选" aria-label="高级筛选">
+            <span>筛选</span>
+            <span id="filterBadge" class="badge hidden">0</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -93,15 +100,17 @@
   <!-- Deep Dive Bottom Sheet Modal -->
   <div id="deepDiveBackdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="sheet-panel">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="sheet-header">
         <div class="sheet-header-left">
           <span id="sheetTypePill" class="type-pill"></span>
           <h2 id="sheetTitle" class="sheet-title"></h2>
         </div>
         <div class="sheet-header-actions">
-          <button id="sheetStarBtn" class="icon-btn" title="收藏">☆</button>
-          <button id="sheetReadBtn" class="icon-btn" title="标记已读">✓</button>
-          <button id="sheetCloseBtn" class="icon-btn close-btn" title="关闭 (Esc)">✕</button>
+          <button id="sheetFontBtn" class="icon-btn font-cycle-btn" title="切换字号（标准 / 偏大 / 超大）" aria-label="切换字号：当前标准">字</button>
+          <button id="sheetStarBtn" class="icon-btn icon-square" title="收藏" aria-label="收藏">☆</button>
+          <button id="sheetReadBtn" class="icon-btn icon-square" title="标记已读" aria-label="标记已读">✓</button>
+          <button id="sheetCloseBtn" class="icon-btn icon-square close-btn" title="关闭 (Esc)" aria-label="关闭">✕</button>
         </div>
       </div>
       <nav id="sheetJumpNav" class="sheet-jump-nav" aria-label="章节跳转"></nav>
@@ -115,9 +124,10 @@
   <!-- Advanced Filter Drawer -->
   <div id="filterBackdrop" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-label="高级筛选">
     <div class="drawer-panel">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="drawer-header">
         <h3>按主题、方法与文件夹筛选</h3>
-        <button id="btnFilterClose" class="icon-btn">✕</button>
+        <button id="btnFilterClose" class="icon-btn icon-square" aria-label="关闭筛选">✕</button>
       </div>
       <div id="filterContent" class="drawer-body"></div>
       <div class="drawer-footer">
@@ -127,14 +137,32 @@
     </div>
   </div>
 
-  <!-- More Actions Menu Drawer -->
-  <div id="moreBackdrop" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-label="更多功能">
+  <!-- More Actions & Display Settings Drawer -->
+  <div id="moreBackdrop" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-label="阅读设置与更多功能">
     <div class="drawer-panel compact-drawer">
+      <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="drawer-header">
-        <h3>工具与同步</h3>
-        <button id="btnMoreClose" class="icon-btn">✕</button>
+        <h3>阅读设置与工具</h3>
+        <button id="btnMoreClose" class="icon-btn icon-square" aria-label="关闭设置">✕</button>
       </div>
       <div class="drawer-body more-actions-list">
+        <div class="display-settings-card">
+          <div class="setting-row">
+            <span class="setting-label">字号大小</span>
+            <div class="segmented-control" role="radiogroup" aria-label="字号大小">
+              <button type="button" class="seg-btn active" data-font-size="standard" role="radio" aria-checked="true">标准</button>
+              <button type="button" class="seg-btn" data-font-size="large" role="radio" aria-checked="false">偏大</button>
+              <button type="button" class="seg-btn" data-font-size="xlarge" role="radio" aria-checked="false">超大</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">阅读主题</span>
+            <div class="segmented-control" role="radiogroup" aria-label="阅读主题">
+              <button type="button" class="seg-btn active" data-theme-choice="dark" role="radio" aria-checked="true">🌙 深色夜间</button>
+              <button type="button" class="seg-btn" data-theme-choice="light" role="radio" aria-checked="false">☀️ 护眼浅色</button>
+            </div>
+          </div>
+        </div>
         <div id="libraryInfoText" class="meta-info-box"></div>
         <button id="btnRefreshData" class="menu-item-btn">🔄 重新拉取最新论文卡片</button>
         <button id="btnTriggerScan" class="menu-item-btn hidden">⚡ 立即扫描电脑新拖入的 PDF</button>
