@@ -1,0 +1,19 @@
+{
+  "name": "公管论文随手刷",
+  "short_name": "公管刷论文",
+  "description": "公共管理学论文自动拆解与抖音式竖滑刷读工具",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e1118",
+  "theme_color": "#0e1118",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
