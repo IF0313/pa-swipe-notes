@@ -1,16 +1,24 @@
-const CACHE_NAME = "pa-swipe-shell-v4";
+const CACHE_NAME = "pa-swipe-shell-v5";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./app.css",
-  "./app.js",
+  "./app.css?v=5",
+  "./app.js?v=5",
   "./manifest.webmanifest",
   "./icon.svg"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(
+        SHELL_ASSETS.map((asset) =>
+          fetch(new Request(asset, { cache: "reload" }))
+            .then((resp) => (resp && resp.ok ? cache.put(asset, resp) : undefined))
+            .catch(() => undefined)
+        )
+      )
+    ).then(() => self.skipWaiting())
   );
 });
 
@@ -42,7 +50,7 @@ self.addEventListener("fetch", (event) => {
         return resp;
       })
       .catch(async () => {
-        const cached = await caches.match(req);
+        const cached = (await caches.match(req)) || (await caches.match(req, { ignoreSearch: true }));
         if (cached) return cached;
         return new Response("Offline", { status: 503, statusText: "Offline" });
       })

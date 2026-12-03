@@ -45,6 +45,9 @@
     activeIndex: 0,
     openPaperId: null,
     dirtyWhileSheetOpen: false,
+    sheetHistoryActive: false,
+    ignoreNextPopCount: 0,
+    repushSheetAfterPop: false,
     pdfBlobCache: {}, // paperId -> objectURL
     filters: {
       status: "all", // 'all' | 'unread' | 'starred' | 'read'
@@ -323,6 +326,11 @@
     }
   }
 
+  const ICON_SUN_SVG =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  const ICON_MOON_SVG =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
   /* ---------- Theme & Font Size ---------- */
   function applyTheme(theme) {
     const t = theme === "light" ? "light" : "dark";
@@ -332,7 +340,7 @@
     } catch (_) {}
     const btn = $("btnThemeToggle");
     if (btn) {
-      btn.textContent = t === "dark" ? "☀️" : "🌙";
+      btn.innerHTML = t === "dark" ? ICON_SUN_SVG : ICON_MOON_SVG;
       btn.setAttribute("aria-label", t === "dark" ? "切换为护眼浅色主题" : "切换为深色夜间主题");
     }
     document.querySelectorAll("[data-theme-choice]").forEach((el) => {
@@ -636,7 +644,9 @@
       updateLibraryInfoText();
       return true;
     } catch (err) {
-      banner.innerHTML = `<div style="font-size:15px;font-weight:700;margin-bottom:8px;">加载失败</div><div style="font-size:13px;color:var(--text-secondary)">${escapeHtml(err.message || err)}</div>`;
+      $("swipeFeed").classList.add("hidden");
+      $("listView").classList.add("hidden");
+      banner.innerHTML = `<div class="state-banner-title">加载失败</div><div class="state-banner-desc">${escapeHtml(err.message || err)}</div>`;
       banner.classList.remove("hidden");
       return false;
     }
@@ -802,7 +812,7 @@
   function updateCounter() {
     const total = App.filteredPapers.length;
     const cur = total > 0 ? App.activeIndex + 1 : 0;
-    $("counterPill").textContent = `${cur} / ${total}`;
+    $("counterPill").textContent = `${cur}/${total}`;
   }
 
   /* ---------- Layer 1: Swipe Card & List Rendering ---------- */
@@ -842,12 +852,14 @@
     if (App.filteredPapers.length === 0) {
       feed.innerHTML = "";
       listView.innerHTML = "";
+      feed.classList.add("hidden");
+      listView.classList.add("hidden");
       banner.innerHTML = `
-        <div style="font-size:16px;font-weight:700;margin-bottom:8px;">当前筛选下没有论文</div>
-        <div style="font-size:13px;color:var(--text-secondary);margin-bottom:14px;">
+        <div class="state-banner-title">当前筛选下没有论文</div>
+        <div class="state-banner-desc">
           可以清空筛选条件，或把新的 PDF 拖进电脑的「01_放入PDF论文」文件夹后运行拆解。
         </div>
-        <button id="btnEmptyReset" class="btn-primary" style="max-width:180px;margin:0 auto;">重置筛选</button>
+        <button id="btnEmptyReset" class="btn-primary">重置筛选</button>
       `;
       banner.classList.remove("hidden");
       const resetBtn = $("btnEmptyReset");
@@ -991,18 +1003,21 @@
             const isRead = Boolean(App.readingState.read[p.paper_id]);
             const typeClass = `type-${escapeHtml(p.paper_type || "quantitative")}`;
             const summaryBadge = buildContentSummaryBadge(p);
+            const bylineParts = [
+              `${p.year || "未知"} · ${p.journal || "未知来源"}`,
+              p.evidence_basis || "",
+            ].filter(Boolean);
             return `
               <div class="list-item ${isStar ? "is-starred" : ""} ${isRead ? "is-read" : ""}" data-list-index="${idx}" data-id="${escapeHtml(p.paper_id)}">
                 <div class="card-meta-row">
                   <span class="type-pill ${typeClass}">${escapeHtml(p.paper_type_label || "论文")}</span>
-                  ${p.evidence_basis ? `<span class="meta-pill evidence-pill">${escapeHtml(p.evidence_basis)}</span>` : ""}
                   ${summaryBadge ? `<span class="meta-pill summary-pill">${escapeHtml(summaryBadge)}</span>` : ""}
-                  <span class="meta-pill">${escapeHtml(p.year || "未知")} · ${escapeHtml(p.journal || "未知来源")}</span>
                   ${p.folder_tag ? `<span class="meta-pill">📁 ${escapeHtml(p.folder_tag)}</span>` : ""}
                   ${isStar ? `<span class="meta-pill demo-pill">★ 收藏</span>` : ""}
                   ${isRead ? `<span class="meta-pill read-pill">✓ 已刷</span>` : ""}
                 </div>
-                <div class="list-item-title">${escapeHtml(p.title)}</div>
+                <div class="list-item-title">${escapeHtml(p.short_title || p.title)}</div>
+                <div class="list-item-byline">${escapeHtml(bylineParts.join(" · "))}</div>
                 <p class="list-item-hook">${escapeHtml((p.swipe_card || {}).hook || "")}</p>
               </div>
             `;
@@ -1617,11 +1632,19 @@
       </div>
     `;
 
-    $("sheetBody").scrollTop = 0;
     $("deepDiveBackdrop").classList.remove("hidden");
+    const sheetBodyEl = $("sheetBody");
+    sheetBodyEl.scrollTop = 0;
+    const jumpNavEl = $("sheetJumpNav");
+    if (jumpNavEl) jumpNavEl.scrollLeft = 0;
+    const sideNavEl = $("sheetSideNav");
+    if (sideNavEl) sideNavEl.scrollTop = 0;
     try {
-      if (!history.state || !history.state.paSwipeSheet) {
+      if (App.ignoreNextPopCount > 0) {
+        App.repushSheetAfterPop = true;
+      } else if (!App.sheetHistoryActive) {
         history.pushState({ paSwipeSheet: paperId }, "");
+        App.sheetHistoryActive = true;
       }
     } catch (_) {}
 
@@ -1678,17 +1701,86 @@
     setDeepDiveActiveNav(activeId);
   }
 
+  function syncCardInPlace(paperId) {
+    const isStar = Boolean(App.readingState.starred[paperId]);
+    const isRead = Boolean(App.readingState.read[paperId]);
+    const hasNote = Boolean((App.readingState.notes[paperId] || "").trim());
+
+    const slide = Array.from(document.querySelectorAll("#swipeFeed .paper-slide")).find(
+      (el) => el.getAttribute("data-paper-id") === paperId
+    );
+    if (slide) {
+      const starBtn = slide.querySelector('[data-action="star"]');
+      if (starBtn) {
+        starBtn.classList.toggle("is-starred", isStar);
+        starBtn.textContent = isStar ? "★" : "☆";
+        starBtn.setAttribute("aria-label", isStar ? "取消收藏" : "收藏");
+      }
+      const readBtn = slide.querySelector('[data-action="read"]');
+      if (readBtn) {
+        readBtn.classList.toggle("is-read", isRead);
+        readBtn.setAttribute("aria-label", isRead ? "恢复为未读" : "标记已读");
+      }
+      const metaRow = slide.querySelector(".card-meta-row");
+      if (metaRow) {
+        let readPill = metaRow.querySelector(".read-pill");
+        if (isRead && !readPill) {
+          readPill = document.createElement("span");
+          readPill.className = "meta-pill read-pill";
+          readPill.textContent = "✓ 已刷";
+          metaRow.appendChild(readPill);
+        } else if (!isRead && readPill) {
+          readPill.remove();
+        }
+        let notePill = Array.from(metaRow.querySelectorAll(".meta-pill")).find(
+          (el) => el.textContent && el.textContent.includes("有笔记")
+        );
+        if (hasNote && !notePill) {
+          notePill = document.createElement("span");
+          notePill.className = "meta-pill";
+          notePill.textContent = "📝 有笔记";
+          metaRow.appendChild(notePill);
+        } else if (!hasNote && notePill) {
+          notePill.remove();
+        }
+      }
+    }
+  }
+
+  function refreshAfterReadingStateChange(paperId) {
+    const nextFiltered = App.allPapers.filter(paperMatchesFilters);
+    const sameOrder =
+      nextFiltered.length === App.filteredPapers.length &&
+      nextFiltered.every((p, i) => p.paper_id === App.filteredPapers[i].paper_id);
+    if (sameOrder && App.viewMode === "swipe") {
+      if (paperId) {
+        syncCardInPlace(paperId);
+      } else {
+        App.filteredPapers.forEach((p) => syncCardInPlace(p.paper_id));
+      }
+      return;
+    }
+    applyFiltersAndRender(false);
+  }
+
   function closeDeepDive(fromPopState = false) {
     if (!App.openPaperId) return;
     App.openPaperId = null;
     $("deepDiveBackdrop").classList.add("hidden");
     if (App.dirtyWhileSheetOpen) {
       App.dirtyWhileSheetOpen = false;
-      applyFiltersAndRender(false);
+      refreshAfterReadingStateChange(null);
     }
-    if (!fromPopState) {
+    if (fromPopState) {
+      App.sheetHistoryActive = false;
+      App.repushSheetAfterPop = false;
+    } else {
       try {
-        if (history.state && history.state.paSwipeSheet) {
+        if (App.repushSheetAfterPop) {
+          App.repushSheetAfterPop = false;
+        } else if (App.sheetHistoryActive) {
+          App.sheetHistoryActive = false;
+          App.ignoreNextPopCount++;
           history.back();
         }
       } catch (_) {}
@@ -1723,7 +1815,7 @@
     if (App.openPaperId) {
       App.dirtyWhileSheetOpen = true;
     } else {
-      applyFiltersAndRender(false);
+      refreshAfterReadingStateChange(paperId);
     }
   }
 
@@ -1742,7 +1834,7 @@
     if (App.openPaperId) {
       App.dirtyWhileSheetOpen = true;
     } else {
-      applyFiltersAndRender(false);
+      refreshAfterReadingStateChange(paperId);
     }
   }
 
@@ -2046,8 +2138,21 @@
     });
 
     window.addEventListener("popstate", () => {
+      if (App.ignoreNextPopCount > 0) {
+        App.ignoreNextPopCount--;
+        if (App.repushSheetAfterPop && App.openPaperId) {
+          App.repushSheetAfterPop = false;
+          try {
+            history.pushState({ paSwipeSheet: App.openPaperId }, "");
+            App.sheetHistoryActive = true;
+          } catch (_) {}
+        }
+        return;
+      }
       if (App.openPaperId) {
         closeDeepDive(true);
+      } else {
+        App.sheetHistoryActive = false;
       }
     });
     $("sheetStarBtn").addEventListener("click", () => {
@@ -2133,6 +2238,8 @@
       App.passcode = "";
       clearPdfBlobCache();
       App.openPaperId = null;
+      App.sheetHistoryActive = false;
+      App.repushSheetAfterPop = false;
       App.allPapers = [];
       App.filteredPapers = [];
       $("deepDiveBackdrop").classList.add("hidden");
@@ -2149,6 +2256,16 @@
       if (tag === "INPUT" || tag === "TEXTAREA") {
         if (e.key === "Escape") e.target.blur();
         return;
+      }
+      if (e.key === "Escape") {
+        if (!$("filterBackdrop").classList.contains("hidden")) {
+          $("filterBackdrop").classList.add("hidden");
+          return;
+        }
+        if (!$("moreBackdrop").classList.contains("hidden")) {
+          $("moreBackdrop").classList.add("hidden");
+          return;
+        }
       }
       if (App.openPaperId) {
         if (e.key === "Escape" || e.key === "ArrowLeft") closeDeepDive();
